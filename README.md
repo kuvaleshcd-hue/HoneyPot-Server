@@ -168,6 +168,18 @@ Do **not** deploy on a public IP without proper authorization and legal clearanc
 
 ---
 
+## 📸 Output
+
+### Dashboard — Attacker IP Geolocation Map & Intelligence
+
+![Dashboard Map and Geo Intelligence](output/dashboard_map_and_geo.png)
+
+### Dashboard — Top Attacker IPs, Blocklist Generator & Live Event Feed
+
+![Dashboard Stats and Events](output/dashboard_stats_and_events.png)
+
+---
+
 ## 📋 Deliverables Checklist (Elevate Labs Task 8)
 
 - [x] SSH honeypot service (port 2222)
