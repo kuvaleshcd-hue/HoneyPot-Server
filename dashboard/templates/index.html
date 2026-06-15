@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>HoneyPot Dashboard</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<style>
+  :root {
+    --bg: #0d1117; --surface: #161b22; --border: #30363d;
+    --text: #c9d1d9; --muted: #8b949e; --accent: #f78166;
+    --green: #3fb950; --blue: #58a6ff; --yellow: #e3b341;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: var(--bg); color: var(--text); font-family: 'Segoe UI', monospace; }
+
+  header {
+    background: var(--surface); border-bottom: 1px solid var(--border);
+    padding: 16px 32px; display: flex; align-items: center; gap: 12px;
+  }
+  header .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--accent); animation: pulse 1.5s infinite; }
+  @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.3} }
+  header h1 { font-size: 1.2rem; color: var(--text); }
+  header span { margin-left: auto; color: var(--muted); font-size: 0.8rem; }
+
+  .grid { display: grid; grid-template-columns: repeat(4,1fr); gap: 16px; padding: 24px 32px 0; }
+  .stat-card {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 8px; padding: 20px;
+  }
+  .stat-card .label { font-size: 0.75rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; }
+  .stat-card .value { font-size: 2rem; font-weight: 700; margin-top: 6px; }
+  .stat-card .value.red    { color: var(--accent); }
+  .stat-card .value.green  { color: var(--green); }
+  .stat-card .value.blue   { color: var(--blue); }
+  .stat-card .value.yellow { color: var(--yellow); }
+
+  .charts { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; padding: 16px 32px; }
+  .charts-bottom { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 16px; padding: 0 32px 16px; }
+  .card {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 8px; padding: 20px;
+  }
+  .card h3 { font-size: 0.85rem; color: var(--muted); text-transform: uppercase;
+             letter-spacing: 0.05em; margin-bottom: 16px; }
+  .card canvas { max-height: 220px; }
+
+  #map { height: 320px; border-radius: 6px; }
+  .map-wrap { padding: 0 32px 16px; }
+  .map-wrap .card { }
+
+  table { width: 100%; border-collapse: collapse; font-size: 0.82rem; }
+  th { color: var(--muted); text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--border); }
+  td { padding: 6px 8px; border-bottom: 1px solid var(--border); color: var(--text); }
+  tr:last-child td { border-bottom: none; }
+  .badge {
+    display: inline-block; padding: 2px 8px; border-radius: 12px;
+    font-size: 0.75rem; font-weight: 600;
+  }
+  .badge.ssh  { background: #1f3a5e; color: var(--blue); }
+  .badge.ftp  { background: #3a2a1f; color: var(--yellow); }
+  .badge.auth { background: #3a1f1f; color: var(--accent); }
+  .badge.cmd  { background: #1f3a2a; color: var(--green); }
+
+  .live-feed { padding: 0 32px 32px; }
+  .live-feed .card { max-height: 240px; overflow-y: auto; }
+  .event-row { display: flex; gap: 12px; font-size: 0.78rem; padding: 4px 0;
+               border-bottom: 1px solid var(--border); align-items: center; }
+  .event-row .ts { color: var(--muted); min-width: 140px; font-family: monospace; }
+  .event-row .ip { color: var(--blue); min-width: 110px; font-family: monospace; }
+  .event-row .msg { color: var(--text); }
+
+  .btn {
+    margin: 0 32px 8px; padding: 8px 18px; border-radius: 6px;
+    border: 1px solid var(--border); background: var(--surface);
+    color: var(--blue); cursor: pointer; font-size: 0.82rem;
+  }
+  .btn:hover { border-color: var(--blue); }
+
+  footer { padding: 16px 32px; color: var(--muted); font-size: 0.75rem;
+           border-top: 1px solid var(--border); margin-top: 8px; }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="dot"></div>
+  <h1>🛡️ HoneyPot Attack Dashboard</h1>
+  <span id="last-update">Loading…</span>
+</header>
+
+<!-- Stat cards -->
+<div class="grid">
+  <div class="stat-card"><div class="label">Total Connections</div><div class="value red" id="s-conn">—</div></div>
+  <div class="stat-card"><div class="label">Auth Attempts</div><div class="value yellow" id="s-auth">—</div></div>
+  <div class="stat-card"><div class="label">Unique Attackers</div><div class="value blue" id="s-ips">—</div></div>
+  <div class="stat-card"><div class="label">Commands Captured</div><div class="value green" id="s-cmds">—</div></div>
+</div>
+
+<!-- Charts row 1 -->
+<div class="charts">
+  <div class="card"><h3>Connections Over Time</h3><canvas id="timeline-chart"></canvas></div>
+  <div class="card"><h3>Protocol Breakdown</h3><canvas id="proto-chart"></canvas></div>
+</div>
+
+<!-- Charts row 2 -->
+<div class="charts-bottom">
+  <div class="card"><h3>Top Usernames Tried</h3><canvas id="user-chart"></canvas></div>
+  <div class="card"><h3>Top Passwords Tried</h3><canvas id="pass-chart"></canvas></div>
+  <div class="card"><h3>Top Commands</h3><canvas id="cmd-chart"></canvas></div>
+</div>
+
+<!-- Map -->
+<div class="map-wrap">
+  <div class="card">
+    <h3>🌍 Attacker IP Geolocation</h3>
+    <div id="map"></div>
+  </div>
+</div>
+
+<!-- Top IPs table -->
+<div class="charts">
+  <div class="card">
+    <h3>Top Attacker IPs</h3>
+    <table><thead><tr><th>#</th><th>IP</th><th>Attempts</th></tr></thead>
+    <tbody id="ip-table"></tbody></table>
+  </div>
+  <div class="card">
+    <h3>Geo Intelligence</h3>
+    <table><thead><tr><th>IP</th><th>Country</th><th>City</th><th>Count</th></tr></thead>
+    <tbody id="geo-table"></tbody></table>
+  </div>
+</div>
+
+<!-- Blocklist button -->
+<button class="btn" onclick="generateBlocklist()">⚡ Generate Blocklist &amp; Fail2ban Config</button>
+<div id="blocklist-result" style="padding:0 32px 8px; font-size:0.8rem; color:var(--green);"></div>
+
+<!-- Live feed -->
+<div class="live-feed">
+  <div class="card">
+    <h3>📡 Live Event Feed (last 200 events)</h3>
+    <div id="feed"></div>
+  </div>
+</div>
+
+<footer>HoneyPot Monitor — Elevate Labs Cybersecurity Internship | Refresh every 15s</footer>
+
+<script>
+let timelineChart, protoChart, userChart, passChart, cmdChart;
+let map, markersLayer;
+
+function initMap() {
+  map = L.map('map').setView([20, 0], 2);
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    attribution: '© OpenStreetMap contributors', maxZoom: 18
+  }).addTo(map);
+  markersLayer = L.layerGroup().addTo(map);
+}
+
+function updateMap(geoData) {
+  markersLayer.clearLayers();
+  geoData.forEach(g => {
+    if (g.lat === 0 && g.lon === 0) return;
+    const radius = Math.min(5 + g.count * 2, 30);
+    L.circleMarker([g.lat, g.lon], {
+      radius, color: '#f78166', fillColor: '#f78166', fillOpacity: 0.6, weight: 1
+    }).bindPopup(`<b>${g.ip}</b><br>${g.city}, ${g.country}<br>Attempts: ${g.count}<br>ISP: ${g.isp}`).addTo(markersLayer);
+  });
+}
+
+function barChart(ctx, labels, data, color) {
+  return new Chart(ctx, {
+    type: 'bar',
+    data: {
+      labels,
+      datasets: [{ data, backgroundColor: color + '99', borderColor: color, borderWidth: 1, borderRadius: 4 }]
+    },
+    options: {
+      responsive: true, plugins: { legend: { display: false } },
+      scales: {
+        x: { ticks: { color: '#8b949e', font: { size: 10 } }, grid: { color: '#21262d' } },
+        y: { ticks: { color: '#8b949e' }, grid: { color: '#21262d' } }
+      }
+    }
+  });
+}
+
+function lineChart(ctx, labels, data) {
+  return new Chart(ctx, {
+    type: 'line',
+    data: {
+      labels,
+      datasets: [{
+        data, borderColor: '#58a6ff', backgroundColor: '#58a6ff22',
+        fill: true, tension: 0.3, pointRadius: 3
+      }]
+    },
+    options: {
+      responsive: true, plugins: { legend: { display: false } },
+      scales: {
+        x: { ticks: { color: '#8b949e', maxTicksLimit: 8, font: { size: 9 } }, grid: { color: '#21262d' } },
+        y: { ticks: { color: '#8b949e' }, grid: { color: '#21262d' } }
+      }
+    }
+  });
+}
+
+function pieChart(ctx, labels, data) {
+  const colors = ['#58a6ff', '#f78166', '#3fb950', '#e3b341', '#bc8cff'];
+  return new Chart(ctx, {
+    type: 'doughnut',
+    data: { labels, datasets: [{ data, backgroundColor: colors }] },
+    options: {
+      responsive: true,
+      plugins: { legend: { labels: { color: '#c9d1d9', font: { size: 11 } } } }
+    }
+  });
+}
+
+async function fetchAndRender() {
+  const res = await fetch('/api/stats');
+  const d = await res.json();
+
+  // Stat cards
+  document.getElementById('s-conn').textContent = d.total_connections;
+  document.getElementById('s-auth').textContent = d.total_auth_attempts;
+  document.getElementById('s-ips').textContent  = d.top_ips.length;
+  document.getElementById('s-cmds').textContent = d.total_commands;
+  document.getElementById('last-update').textContent = 'Updated: ' + new Date().toLocaleTimeString();
+
+  // Timeline
+  const tlLabels = Object.keys(d.timeline).map(h => h.slice(11) + ':00');
+  const tlData   = Object.values(d.timeline);
+  if (timelineChart) { timelineChart.data.labels = tlLabels; timelineChart.data.datasets[0].data = tlData; timelineChart.update(); }
+  else timelineChart = lineChart(document.getElementById('timeline-chart'), tlLabels, tlData);
+
+  // Protocol donut
+  const pLabels = Object.keys(d.protocol_breakdown);
+  const pData   = Object.values(d.protocol_breakdown);
+  if (protoChart) { protoChart.data.labels = pLabels; protoChart.data.datasets[0].data = pData; protoChart.update(); }
+  else protoChart = pieChart(document.getElementById('proto-chart'), pLabels, pData);
+
+  // Usernames
+  const uLabels = d.top_usernames.map(x => x.value);
+  const uData   = d.top_usernames.map(x => x.count);
+  if (userChart) { userChart.data.labels = uLabels; userChart.data.datasets[0].data = uData; userChart.update(); }
+  else userChart = barChart(document.getElementById('user-chart'), uLabels, uData, '#58a6ff');
+
+  // Passwords
+  const pLabels2 = d.top_passwords.map(x => x.value.slice(0, 12));
+  const pData2   = d.top_passwords.map(x => x.count);
+  if (passChart) { passChart.data.labels = pLabels2; passChart.data.datasets[0].data = pData2; passChart.update(); }
+  else passChart = barChart(document.getElementById('pass-chart'), pLabels2, pData2, '#f78166');
+
+  // Commands
+  const cLabels = d.top_commands.map(x => x.value.slice(0, 14));
+  const cData   = d.top_commands.map(x => x.count);
+  if (cmdChart) { cmdChart.data.labels = cLabels; cmdChart.data.datasets[0].data = cData; cmdChart.update(); }
+  else cmdChart = barChart(document.getElementById('cmd-chart'), cLabels, cData, '#3fb950');
+
+  // IP table
+  const ipTbl = document.getElementById('ip-table');
+  ipTbl.innerHTML = d.top_ips.map((r,i) =>
+    `<tr><td>${i+1}</td><td style="font-family:monospace;color:#58a6ff">${r.ip}</td><td>${r.count}</td></tr>`
+  ).join('');
+
+  // Geo table
+  const geoTbl = document.getElementById('geo-table');
+  geoTbl.innerHTML = d.geo_data.map(g =>
+    `<tr><td style="font-family:monospace;color:#58a6ff;font-size:0.75rem">${g.ip}</td>
+     <td>${g.countryCode}</td><td>${g.city}</td><td>${g.count}</td></tr>`
+  ).join('');
+
+  // Map
+  updateMap(d.geo_data);
+
+  // Live feed
+  const feed = document.getElementById('feed');
+  feed.innerHTML = [...d.raw_events].reverse().map(e => {
+    const ts = (e.timestamp || '').slice(0, 19).replace('T', ' ');
+    const ip = e.ip || '—';
+    let badge = '', msg = '';
+    if (e.event === 'auth_attempt') {
+      badge = `<span class="badge auth">AUTH</span>`;
+      msg   = `user=<b>${e.username}</b> pass=<b>${e.password}</b> [${e.protocol}]`;
+    } else if (e.event === 'connection') {
+      badge = `<span class="badge ${(e.protocol||'').toLowerCase()}">${e.protocol}</span>`;
+      msg   = `New connection on port ${e.port}`;
+    } else if (e.event === 'command') {
+      badge = `<span class="badge cmd">CMD</span>`;
+      msg   = `<code>${e.command}</code>`;
+    } else if (e.event === 'ftp_action') {
+      badge = `<span class="badge ftp">FTP</span>`;
+      msg   = e.action + (e.detail ? ': ' + e.detail : '');
+    } else {
+      badge = `<span class="badge">SYS</span>`;
+      msg   = e.message || '';
+    }
+    return `<div class="event-row">${badge}<span class="ts">${ts}</span><span class="ip">${ip}</span><span class="msg">${msg}</span></div>`;
+  }).join('');
+}
+
+async function generateBlocklist() {
+  const res = await fetch('/api/blocklist');
+  const d   = await res.json();
+  document.getElementById('blocklist-result').textContent =
+    `✓ Generated blocklist: ${d.count} IPs blocked. Files saved to logs/ folder.`;
+}
+
+// Boot
+initMap();
+fetchAndRender();
+setInterval(fetchAndRender, 15000);
+</script>
+</body>
+</html>

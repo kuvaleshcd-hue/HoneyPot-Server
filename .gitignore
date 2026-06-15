@@ -1,0 +1,14 @@
+venv/
+__pycache__/
+*.pyc
+config/ssh_host_rsa_key
+logs/geo_cache.json
+logs/events.jsonl
+logs/summary.log
+logs/blocklist.txt
+logs/block_ips.sh
+logs/honeypot_jail.conf
+.DS_Store
+*.egg-info/
+dist/
+build/

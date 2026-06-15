@@ -1,0 +1,14 @@
+version: "3.9"
+
+services:
+  honeypot:
+    build: .
+    container_name: honeypot-monitor
+    ports:
+      - "2222:2222"   # SSH honeypot
+      - "2121:2121"   # FTP honeypot
+      - "8080:8080"   # Dashboard
+    volumes:
+      - ./logs:/app/logs
+      - ./config:/app/config
+    restart: unless-stopped
